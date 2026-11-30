@@ -40,9 +40,26 @@ class SynoraParser:
         "BOOLEAN_LITERAL",
     }
 
+    STATEMENT_STARTS = {
+        "make",
+        "whole",
+        "decimal",
+        "text",
+        "flag",
+        "set",
+        "show",
+        "ask",
+        "when",
+        "while",
+        "repeat",
+        "switch",
+        "give",
+    }
+
     def __init__(self, tokens):
         self.tokens = tokens
         self.position = 0
+        self.errors = []
 
     # TOKEN STREAM UTILITIES
 
@@ -87,6 +104,52 @@ class SynoraParser:
     def error(self, message):
         raise ParseError(message, self.current())
 
+    # ERROR COLLECTION AND RECOVERY
+
+    def record_error(self, error):
+        """Store a syntax error for reporting after parsing."""
+        self.errors.append(error)
+
+    def synchronize(self, stop_words=None):
+        """
+        Skip tokens until a safe recovery point is reached.
+        This allows parsing to continue after a syntax error.
+        """
+
+        if stop_words is None:
+            stop_words = set()
+
+        start_position = self.position
+
+        while not self.at_end():
+
+            current_word = self.token_text()
+
+            # Preserve enclosing block terminators.
+            if current_word in stop_words:
+                return
+
+            # Semicolon marks the end of a statement.
+            if current_word == ";":
+                self.advance()
+                return
+
+            # Stop before a possible new statement.
+            if (
+                self.position > start_position
+                and (
+                    current_word in self.STATEMENT_STARTS
+                    or self.check_type("IDENTIFIER")
+                )
+            ):
+                return
+
+            self.advance()
+
+        # Safety check to prevent recovery from getting stuck.
+        if self.position == start_position and not self.at_end():
+            self.advance()
+
     # TERMINAL MATCHING
 
     def expect(self, expected_text):
@@ -124,44 +187,67 @@ class SynoraParser:
     # 3. PROGRAM AND TOP-LEVEL ITEMS
 
     def parse(self):
-        """Start parsing and ensure no tokens remain afterward."""
-        self.parse_program()
+        """Start parsing and collect recoverable syntax errors."""
+
+        try:
+            self.parse_program()
+        except ParseError as error:
+            self.record_error(error)
 
         if not self.at_end():
-            self.error(
-                f"Unexpected token {self.token_text()!r} "
-                "after program end."
+            self.record_error(
+                ParseError(
+                    f"Unexpected token {self.token_text()!r} "
+                    "after program end.",
+                    self.current()
+                )
             )
 
     def parse_program(self):
         """
         <program> ::= begin <top-level-items> finish
-
-        Function definitions and ordinary statements are
-        accepted as top-level items, matching the uploaded parser.
         """
-        self.expect("begin")
+
+        try:
+            self.expect("begin")
+        except ParseError as error:
+            self.record_error(error)
 
         while not self.check_text("finish") and not self.at_end():
-            if self.check_text("define"):
-                self.parse_function_definition()
-            else:
-                self.parse_statement()
 
-        self.expect("finish")
+            try:
+                if self.check_text("define"):
+                    self.parse_function_definition()
+                else:
+                    self.parse_statement()
+
+            except ParseError as error:
+                self.record_error(error)
+                self.synchronize({"finish", "define"})
+
+        try:
+            self.expect("finish")
+        except ParseError as error:
+            self.record_error(error)
 
     # 4. STATEMENTS AND STATEMENT LISTS
 
     def parse_statement_list(self, stop_words):
         """
         Parse statements until a stopping keyword is reached.
-        Each successful statement must consume input.
+        Recover from errors and continue parsing.
         """
+
         while (
             not self.at_end()
             and self.token_text() not in stop_words
         ):
-            self.parse_statement()
+            try:
+                self.parse_statement()
+
+            except ParseError as error:
+                self.record_error(error)
+                self.synchronize(stop_words)
 
     def parse_statement(self):
         """Choose the correct non-terminal from the current token."""
@@ -249,6 +335,7 @@ class SynoraParser:
     def parse_conditional(self):
         # when <expression> do <statements>
         # [otherwise <statements>] stop
+
         self.expect("when")
         self.parse_expression()
         self.expect("do")
@@ -263,6 +350,7 @@ class SynoraParser:
 
     def parse_while_loop(self):
         # while <expression> do <statements> stop
+
         self.expect("while")
         self.parse_expression()
         self.expect("do")
@@ -271,6 +359,7 @@ class SynoraParser:
 
     def parse_repeat_loop(self):
         # repeat <expression> times <statements> stop
+
         self.expect("repeat")
         self.parse_expression()
         self.expect("times")
@@ -348,6 +437,7 @@ class SynoraParser:
 
     def parse_parameter_list(self):
         # Empty parameter list is allowed.
+
         if self.check_text(")"):
             return
 
@@ -360,12 +450,12 @@ class SynoraParser:
 
             self.advance()
 
-            # A comma must be followed by another parameter.
             if self.check_text(")"):
                 self.error("Expected a parameter after ','.")
 
     def parse_return_statement(self):
         # give [<expression>] ;
+
         self.expect("give")
 
         if not self.check_text(";"):
@@ -373,7 +463,6 @@ class SynoraParser:
 
         self.expect(";")
 
-    # ========================================================
     # 10. EXPRESSIONS
     #
     # Precedence (highest to lowest):
@@ -384,7 +473,6 @@ class SynoraParser:
     # 5. Equality operators
     # 6. AND
     # 7. OR
-    # ========================================================
 
     def parse_expression(self):
         self.parse_or()
@@ -504,6 +592,7 @@ class SynoraParser:
 
     def parse_function_call(self):
         # <identifier> ( <argument-list> )
+
         self.expect_type("IDENTIFIER")
         self.expect("(")
         self.parse_argument_list()
@@ -511,6 +600,7 @@ class SynoraParser:
 
     def parse_argument_list(self):
         # Empty argument list is allowed.
+
         if self.check_text(")"):
             return
 
@@ -563,6 +653,7 @@ def main():
         return 2
 
     # PHASE 1: LEXICAL ANALYSIS
+
     scanner = SynoraScanner(source)
     tokens, lexical_errors = scanner.scan()
 
@@ -583,20 +674,29 @@ def main():
         return 1
 
     # PHASE 2: SYNTAX ANALYSIS
-    parser = SynoraParser(tokens)
 
-    try:
-        parser.parse()
-    except ParseError as error:
-        print("\nSYNORA SYNTAX ERROR")
-        print(error)
-        return 1
+    parser = SynoraParser(tokens)
+    parser.parse()
 
     print("\nSYNORA SYNTAX ANALYSIS")
+
+    if parser.errors:
+        print(
+            f"\n{len(parser.errors)} syntax error(s) found:\n"
+        )
+
+        for number, error in enumerate(
+            parser.errors, start=1
+        ):
+            print(f"{number}. {error}")
+
+        return 1
+
     print("Parsing successful.")
     print("No syntax errors found.")
 
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
