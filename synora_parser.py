@@ -684,7 +684,6 @@ def main():
         print(
             f"\n{len(parser.errors)} syntax error(s) found:\n"
         )
-
         for number, error in enumerate(
             parser.errors, start=1
         ):
