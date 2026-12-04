@@ -6,6 +6,7 @@ decimal average = 87.5;
 text name = "Rafia";
 flag passed = true
 
+
 show name;
 show age;
 show average;
