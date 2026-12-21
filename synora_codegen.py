@@ -5,7 +5,6 @@ import subprocess
 from synora_lexical_analyzer import SynoraScanner
 from synora_parser import SynoraParser
 
-
 class SynoraCodeGenerator:
 
     CPP_TYPES = {
