@@ -1,0 +1,23 @@
+begin
+
+make age = 18;
+whole marks = 85;
+decimal average = 87.5;
+text name = "Rafia";
+flag passed = true;
+
+show name;
+show age;
+show marks;
+show average;
+show passed;
+
+set age = age + 2;
+set marks = marks - 5;
+
+ask age;
+
+show age;
+show marks;
+
+finish

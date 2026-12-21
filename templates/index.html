@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SYNORA IDE</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header><strong>◈ SYNORA IDE</strong><span>Compiler Workspace</span><button id="theme" title="Switch color theme">Light mode</button></header>
+  <main>
+    <aside><h3>EXPLORER</h3><div class="file">▾ SYNORA PROJECT</div><button class="file active" id="syn-file">▤ main.syn</button><button class="file" id="cpp-file">▤ generated.cpp</button></aside>
+    <section class="workspace">
+      <div class="toolbar"><span id="tab">main.syn</span><div class="actions"><button id="open">Open .syn</button><button id="save">Save .syn</button><button id="download" disabled>Download C++</button><button id="run">▶ Run</button> <button id="stop" disabled>■ Stop</button></div></div>
+      <div id="editor"></div>
+      <textarea id="fallback" spellcheck="false" aria-label="SYNORA source code">begin
+whole age = 0;
+show "Enter your age:";
+ask age;
+show age;
+finish</textarea>
+      <div id="resize" role="separator" aria-label="Resize terminal" aria-orientation="horizontal" tabindex="0"></div>
+      <div class="panel-head"><span>TERMINAL</span><button id="clear">Clear</button></div>
+      <div id="terminal" aria-label="Program terminal" tabindex="0">
+        <pre id="output" aria-live="polite">Ready. Write SYNORA code and press Run.
+</pre>
+        <div id="terminal-input" hidden><input id="stdin" aria-label="Program input" autocomplete="off" spellcheck="false"><span class="caret" aria-hidden="true"></span></div>
+      </div>
+    </section>
+  </main>
+  <footer id="status">SYNORA • Ready</footer>
+  <input type="file" id="file-picker" accept=".syn" hidden>
+  <script src="/static/editor.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js" onload="loadMonaco()"></script>
+</body>
+</html>

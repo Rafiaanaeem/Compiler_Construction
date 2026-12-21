@@ -4,7 +4,7 @@ import subprocess
 
 from synora_lexical_analyzer import SynoraScanner
 from synora_parser import SynoraParser
-
+from synora_compiler import SynoraSemanticAnalyzer
 class SynoraCodeGenerator:
 
     CPP_TYPES = {
@@ -737,6 +737,7 @@ def compile_cpp(out_path):
 
 
 # Run the SYNORA compiler pipeline.
+# Run the SYNORA compiler pipeline.
 def main():
     if len(sys.argv) not in {2, 3}:
         print(
@@ -766,7 +767,11 @@ def main():
 
     if lexical_errors:
         print("Lexical analysis failed.")
-        print(lexical_errors)
+        for error in lexical_errors:
+            print(
+                f"Line {error.line}, Column {error.column}: "
+                f"{error.message} | {error.text!r}"
+            )
         return 1
 
     print("Lexical analysis successful.")
@@ -785,7 +790,24 @@ def main():
     print("Syntax analysis successful.")
     print("AST generated successfully.")
 
-    # Semantic analyzer integration goes here.
+    # Perform semantic analysis.
+    print("\n========== SEMANTIC ANALYSIS ==========")
+
+    analyzer = SynoraSemanticAnalyzer()
+    errors = analyzer.analyze(ast)
+
+    analyzer.symbol_table.display()
+
+    if errors:
+        print(f"\n{len(errors)} semantic error(s) found:")
+
+        for number, error in enumerate(errors, start=1):
+            print(f"{number}. {error}")
+
+        print("\nSemantic analysis failed.")
+        return 1
+
+    print("Semantic analysis successful.")
 
     # Generate C++ code from the AST.
     print("\n========== CODE GENERATION ==========")

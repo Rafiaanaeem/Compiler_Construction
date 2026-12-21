@@ -1,0 +1,16 @@
+begin
+whole score = 72;
+whole count = 1;
+
+when score >= 50 do
+    show "Passed";
+otherwise
+    show "Failed";
+stop
+
+repeat 3 times
+    show count;
+    set count = count + 1;
+stop
+
+finish
