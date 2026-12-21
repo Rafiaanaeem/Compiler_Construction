@@ -818,7 +818,6 @@ def main():
         return 1
 
     print(f"C++ code generated successfully: {out_path}")
-
     print("\n========== GENERATED C++ CODE ==========")
     print(cpp_code)
 
