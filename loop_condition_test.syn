@@ -1,12 +1,18 @@
 begin
 whole score = 72;
 whole count = 1;
+whole age = 23;
 
 when score >= 50 do
     show "Passed";
+    text name = "rafia";
+    show name;
+    whole age2 = 21;
 otherwise
     show "Failed";
 stop
+
+set age = 43;
 
 repeat 3 times
     show count;
