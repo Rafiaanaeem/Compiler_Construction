@@ -1,4 +1,3 @@
-
 import sys
 from pathlib import Path
 from dataclasses import dataclass, field
@@ -200,6 +199,22 @@ class SynoraSemanticAnalyzer:
         elif node.kind == "assignment":
             self.analyze_assignment(node)
 
+        elif node.kind == "array_declaration":
+            name = node.attributes["name"]
+            if node.attributes["size"] <= 0:
+                self.report("Array size must be greater than 0.", node)
+            symbol = Symbol(name, node.attributes["element_type"] + "[]",
+                            node.line, node.column)
+            if not self.symbol_table.declare(symbol):
+                self.report(f"Variable '{name}' is already declared.", node)
+
+        elif node.kind == "array_assignment":
+            name = node.attributes["name"]
+            element_type = self.check_array(name, node.children[0], node)
+            actual_type = self.infer_expression_type(node.children[1])
+            if "unknown" not in {element_type, actual_type} and not self.is_assignable(element_type, actual_type):
+                self.report(f"Cannot store '{actual_type}' in array '{name}' of type '{element_type}'.", node)
+
         elif node.kind == "output":
             self.infer_expression_type(node.children[0])
 
@@ -213,22 +228,21 @@ class SynoraSemanticAnalyzer:
                 )
             elif symbol.symbol_type == "function":
                 self.report("Cannot use a function as an input variable.", node)
+            elif symbol.symbol_type.endswith("[]"):
+                self.report("Cannot read a whole array with 'ask'.", node)
 
         elif node.kind == "conditional":
             self.analyze_condition(node.children[0], "when")
 
-            for statement in node.attributes["then_body"]:
-                self.analyze_statement(statement)
+            self.analyze_block(node.attributes["then_body"], "when")
 
-            for statement in node.attributes["else_body"]:
-                self.analyze_statement(statement)
+            self.analyze_block(node.attributes["else_body"], "otherwise")
 
         elif node.kind == "while":
             self.analyze_condition(node.children[0], "while")
             self.loop_depth += 1
 
-            for statement in node.attributes["body"]:
-                self.analyze_statement(statement)
+            self.analyze_block(node.attributes["body"], "while")
 
             self.loop_depth -= 1
 
@@ -240,8 +254,7 @@ class SynoraSemanticAnalyzer:
 
             self.loop_depth += 1
 
-            for statement in node.attributes["body"]:
-                self.analyze_statement(statement)
+            self.analyze_block(node.attributes["body"], "repeat")
 
             self.loop_depth -= 1
 
@@ -253,6 +266,12 @@ class SynoraSemanticAnalyzer:
 
         elif node.kind == "call_statement":
             self.infer_expression_type(node.children[0])
+
+    def analyze_block(self, statements, name):
+        self.symbol_table.enter_scope(name)
+        for statement in statements:
+            self.analyze_statement(statement)
+        self.symbol_table.exit_scope()
 
     def analyze_declaration(self, node):
         name = node.attributes["name"]
@@ -337,11 +356,9 @@ class SynoraSemanticAnalyzer:
 
             seen.add(key)
 
-            for statement in case.attributes["body"]:
-                self.analyze_statement(statement)
+            self.analyze_block(case.attributes["body"], "case")
 
-        for statement in node.attributes["default_body"]:
-            self.analyze_statement(statement)
+        self.analyze_block(node.attributes["default_body"], "default")
 
     def analyze_return(self, node):
         if self.current_function is None:
@@ -394,7 +411,14 @@ class SynoraSemanticAnalyzer:
                 )
                 return "unknown"
 
+            if symbol.symbol_type.endswith("[]"):
+                self.report(f"Array '{node.value}' must be used with an index.", node)
+                return "unknown"
+
             return symbol.symbol_type
+
+        if node.kind == "array_access":
+            return self.check_array(node.value, node.children[0], node)
 
         if node.kind == "unary":
             operand = self.infer_expression_type(node.children[0])
@@ -437,6 +461,24 @@ class SynoraSemanticAnalyzer:
             return self.check_function_call(node)
 
         return "unknown"
+
+    def check_array(self, name, index, node):
+        """Check an array name and its index; return the element type."""
+        index_type = self.infer_expression_type(index)
+        symbol = self.symbol_table.lookup(name)
+
+        if symbol is None:
+            self.report(f"Array '{name}' has not been declared.", node)
+            return "unknown"
+
+        if not symbol.symbol_type.endswith("[]"):
+            self.report(f"'{name}' is not an array.", node)
+            return "unknown"
+
+        if index_type not in {"whole", "unknown"}:
+            self.report("Array index must have type 'whole'.", node)
+
+        return symbol.symbol_type[:-2]
 
     def check_binary(self, node):
         operator = node.value
